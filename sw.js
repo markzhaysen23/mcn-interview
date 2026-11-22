@@ -1,4 +1,4 @@
-const V = 'fcd-sb-v2'; // bump this number whenever you change index.html or config.js
+const V = 'fcd-sb-v3'; // bump this number whenever you change index.html or config.js
 const FILES = ['./', './index.html', './config.js', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

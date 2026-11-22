@@ -177,7 +177,7 @@ const myBrgys=()=>isAdmin()?L.brgy:((sess&&sess.profile&&sess.profile.barangays)
 async function authCall(grant,body){
   const r=await fetch(`${CFG.url}/auth/v1/token?grant_type=${grant}`,{method:'POST',headers:{apikey:CFG.anon,'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok){const e=new Error(j.error_description||j.msg||'Login failed');if(r.status>=400&&r.status<500)e.auth=true;throw e;}
+  if(!r.ok){const e=new Error(j.error_description||j.msg||j.message||('Login failed (code '+r.status+'). Check the URL and key in config.js.'));if(r.status>=400&&r.status<500)e.auth=true;throw e;}
   return j;
 }
 async function refreshTok(){
