@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f4e79">
+<title>Family Composition Interview</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f3f5f8;color:#1b1b1b;font-size:16px}
+header{position:sticky;top:0;z-index:5;background:#1f4e79;color:#fff;padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;flex:1;min-width:160px}
+header small{opacity:.85}
+.pill{padding:4px 10px;border-radius:99px;font-size:13px;background:#c0392b}
+.pill.on{background:#2e8b57}
+button{min-height:44px;padding:0 16px;border:0;border-radius:8px;background:#1f4e79;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+button.sec{background:#e3e8ef;color:#1f4e79}
+button.danger{background:#c0392b}
+header button{background:#2f6aa0}
+main{max-width:1000px;margin:0 auto;padding:12px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{flex:1;min-width:110px;background:#e3e8ef;color:#1f4e79}
+.tabs button.act{background:#1f4e79;color:#fff}
+section.card,.m,.box{background:#fff;border-radius:12px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px #0002}
+h2{margin:0 0 10px;font-size:17px;color:#1f4e79}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+label{display:block;font-size:13px;font-weight:600;color:#444}
+input,select{width:100%;min-height:44px;margin-top:4px;padding:8px;border:1px solid #b9c2cf;border-radius:8px;font-size:16px;background:#fff}
+input:invalid{border-color:#c0392b}
+.sectors{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px;margin-top:6px}
+.chk{display:flex;align-items:center;gap:8px;font-weight:400;font-size:14px;background:#f3f5f8;border-radius:8px;padding:8px}
+.chk input{width:22px;height:22px;min-height:0;margin:0}
+.hint{font-size:13px;margin-top:6px;min-height:18px}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;margin-right:4px;color:#fff;background:#888}
+.tag.enr{background:#2f6aa0}.tag.osy{background:#c0392b}.tag.ok{background:#2e8b57}.tag.pen{background:#d68910}
+.mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row>*{flex:1;min-width:150px}.row>button{flex:0 0 auto}
+.rec{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid #e3e8ef;padding:10px 0}
+details{margin-top:10px}summary{font-weight:600;color:#1f4e79;min-height:36px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:20;max-width:90vw}
+#login{max-width:380px;margin:12vh auto;padding:20px}
+.banner{background:#fff2cc;border-radius:8px;padding:10px;margin-bottom:12px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid #e3e8ef;padding:6px;text-align:left;white-space:nowrap}
+.scroll{overflow-x:auto}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+
+<div id="login" class="box hide">
+  <h2>Family Composition Interview</h2>
+  <p id="loginMsg" style="font-size:14px"></p>
+  <label>Email<input id="lEmail" type="email" autocomplete="username"></label><br>
+  <label>Password<input id="lPass" type="password" autocomplete="current-password"></label><br>
+  <button id="lBtn" style="width:100%">Log in</button>
+  <p style="font-size:12px;color:#666">Internet is needed only to log in the first time and to sync.</p>
+</div>
+
+<div id="app" class="hide">
+<header>
+  <h1>Family Composition <small id="who"></small></h1>
+  <span id="net" class="pill">Offline</span>
+  <button id="btnSync">Sync (<span id="pc">0</span>)</button>
+  <button id="btnOut">Log out</button>
+</header>
+<main>
+  <div class="tabs">
+    <button id="tNew" class="act">New interview</button>
+    <button id="tHH">Households</button>
+    <button id="tBox">Outbox</button>
+    <button id="tRep" class="hide">Reports</button>
+  </div>
+
+  <!-- NEW / EDIT -->
+  <div id="vNew">
+    <div id="editBanner" class="banner hide"><span id="editText"></span><button type="button" class="sec" id="editCancel">Cancel edit</button></div>
+    <form id="f" novalidate>
+      <section class="card" id="head">
+        <h2>Household Head Profile</h2>
+        <div class="grid" id="headFields"></div>
+        <details open><summary>Sector (tick all that apply)</summary><div class="sectors" id="headSectors"></div></details>
+      </section>
+      <h2 style="margin:6px 2px">Family Members</h2>
+      <div id="members"></div>
+      <div class="row" style="margin-bottom:24px">
+        <button type="button" class="sec" id="addM">+ Add family member</button>
+        <button type="submit" id="save">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- HOUSEHOLDS (downloaded) -->
+  <div id="vHH" class="hide">
+    <section class="card">
+      <h2>Households on this tablet</h2>
+      <div class="row">
+        <label>Barangay<select id="hhBrgy"></select></label>
+        <label>Search name or ID<input id="hhQ" placeholder="e.g. Dela Cruz or HH-00012"></label>
+        <button id="hhDl">Download / refresh</button>
+      </div>
+      <p id="hhCount" style="font-size:13px"></p>
+      <div id="hhList"></div>
+    </section>
+  </div>
+
+  <!-- OUTBOX -->
+  <div id="vBox" class="hide">
+    <section class="card">
+      <h2>Outbox</h2>
+      <div id="recs"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="sec" id="btnBackup">Download backup (JSON)</button>
+        <button class="sec" id="btnClear">Clear synced records</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- REPORTS (admin) -->
+  <div id="vRep" class="hide">
+    <section class="card">
+      <h2>Reports (online, admin)</h2>
+      <div class="row">
+        <label>Barangay<select id="rBrgy"></select></label>
+        <label>Quick filter<select id="rQuick"></select></label>
+        <label>Sector<select id="rSector"></select></label>
+        <button id="rGo">Show</button>
+        <button class="sec" id="rCsv">Download CSV</button>
+      </div>
+      <p id="rCount" style="font-size:13px"></p>
+      <div class="scroll"><table id="rTable"></table></div>
+    </section>
+  </div>
+</main>
+</div>
+<div id="toast"></div>
+
+<script src="config.js"></script>
+<script>
+/* ===================== Reference data ===================== */
+const SECTORS=['Exiting 4Ps HH','Farmer/Agrarian Reform Beneficiary','Fisherfolk','Indigenous Peoples (IP)','Indigent/Poor Family','OFW Dependent','Out-of-School Youth (OSY)','Person Who Uses Drugs (PWUD) - Community-Based','Person with Disability (PWD)','Senior Citizen','Solo Parent','Solo/Orphaned Minor','Urban Poor/Informal Settler','Other'];
+const L={
+ sex:['Male','Female'],
+ civil:['Single','Married','Common Law','Widowed','Separated','Annulled'],
+ ext:['Jr.','Sr.','II','III','IV','V'],
+ religion:['Roman Catholic','Islam','Iglesia ni Cristo','Born Again Christian','Protestant','Aglipayan','Seventh-day Adventist',"Jehovah's Witnesses",'Other'],
+ edu:['No Formal Education','Elementary Level','Elementary Graduate','High School Level','High School Graduate','Senior High Level','Senior High Graduate','Vocational/TVET','College Level','College Graduate','Post-Graduate','ALS'],
+ rel:['Spouse','Son','Daughter','Father','Mother','Brother','Sister','Grandson','Granddaughter','Grandfather','Grandmother','Son-in-law','Daughter-in-law','Nephew','Niece','Other Relative','Non-relative'],
+ risk:['High Risk Area','Medium Risk Area','Low Risk Area'],
+ yn:['Yes','No'],
+ brgy:['Apuao','Barangay I','Barangay II','Barangay III','Barangay IV','Barangay V','Barangay VI','Barangay VII','Caringo','Catandunganon','Cayucyucan','Colasi','Del Rosario','Gaboc','Hamoraon','Hinipaan','Lalawigan','Lanot','Mambungalon','Manguisoc','Masalongsalong','Matoogtoog','Pambuhan','Quinapaguian','San Roque','Tarum']
+};
+const QUICK=['All','For Enrollment','Possible OSY','4Ps','Walang Gutom','Other DSWD Programs','Unemployed'];
+let ENR=[2,3],OSY=[6,24];                      // hints only; refreshed from the database settings when online
+/* [db column, label, type, required] */
+const HEAD_F=[['last_name','Last Name','text',1],['first_name','First Name','text',1],['middle_name','Middle Name','text'],['name_ext','Name Ext.','sel:ext'],['dob','Date of Birth','date',1],['sex','Sex','sel:sex',1],['civil_status','Civil Status','sel:civil',1],['spouse_name','Spouse of Household Head','text'],['pob','Place of Birth','text'],['religion','Religion','sel:religion'],['occupation','Occupation','text'],['monthly_income','Monthly Family Net Income','number'],['purok','Purok','text'],['barangay','Barangay','sel:brgy',1],['contact','Contact Number','tel'],['education','Educational Attainment','sel:edu'],['residency_location','Residency Location','sel:risk'],['is_4ps','4Ps Beneficiary','sel:yn'],['walang_gutom','Walang Gutom Program','sel:yn'],['other_dswd_program','Other DSWD Program','text']];
+const MEM_F=[['last_name','Last Name','text',1],['first_name','First Name','text',1],['middle_name','Middle Name','text'],['name_ext','Name Ext.','sel:ext'],['relation','Relation to the Household Head','sel:rel',1],['sex','Sex','sel:sex',1],['dob','Date of Birth','date',1],['pob','Place of Birth','text'],['civil_status','Civil Status','sel:civil'],['religion','Religion','sel:religion'],['occupation','Occupation','text'],['monthly_income','Monthly Income','number'],['contact','Contact Number','tel'],['education','Educational Attainment','sel:edu'],['enrolled','Currently Enrolled in School?','sel:yn']];
+const BOOLK=['is_4ps','walang_gutom','enrolled'];
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=new Date().toISOString().slice(0,10);
+const uid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',4000);}
+
+/* ===================== IndexedDB ===================== */
+const DB=new Promise((res,rej)=>{const r=indexedDB.open('fcd-sb',1);r.onupgradeneeded=()=>{r.result.createObjectStore('rec',{keyPath:'clientId'});r.result.createObjectStore('hh',{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
+async function tx(store,mode,fn){const db=await DB;return new Promise((res,rej)=>{const t=db.transaction(store,mode);const r=fn(t.objectStore(store));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);});}
+const put=(s,v)=>tx(s,'readwrite',o=>o.put(v)), all=s=>tx(s,'readonly',o=>o.getAll()), one=(s,k)=>tx(s,'readonly',o=>o.get(k)), del=(s,k)=>tx(s,'readwrite',o=>o.delete(k));
+
+/* ===================== Auth + API ===================== */
+let sess=null,refreshing=null;
+const persist=()=>localStorage.setItem('fcd-sess',JSON.stringify(sess));
+const isAdmin=()=>sess&&sess.profile&&sess.profile.role==='admin';
+const myBrgys=()=>isAdmin()?L.brgy:((sess&&sess.profile&&sess.profile.barangays)||[]);
+async function authCall(grant,body){
+  const r=await fetch(`${CFG.url}/auth/v1/token?grant_type=${grant}`,{method:'POST',headers:{apikey:CFG.anon,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error_description||j.msg||'Login failed');if(r.status>=400&&r.status<500)e.auth=true;throw e;}
+  return j;
+}
+async function refreshTok(){
+  if(refreshing)return refreshing;
+  refreshing=(async()=>{try{const j=await authCall('refresh_token',{refresh_token:sess.refresh_token});sess.access_token=j.access_token;sess.refresh_token=j.refresh_token;sess.expires_at=j.expires_at;persist();}finally{refreshing=null;}})();
+  return refreshing;
+}
+async function api(path,opts={},retry=true){
+  if(!sess)throw Object.assign(new Error('Not logged in'),{auth:true});
+  if(sess.expires_at-60<Date.now()/1000)await refreshTok();
+  const r=await fetch(CFG.url+path,{...opts,headers:{apikey:CFG.anon,Authorization:'Bearer '+sess.access_token,'Content-Type':'application/json',...(opts.headers||{})}});
+  if(r.status===401&&retry){await refreshTok();return api(path,opts,false);}
+  return r;
+}
+async function loadProfile(){
+  const r=await api(`/rest/v1/profiles?id=eq.${sess.user.id}&select=role,barangays,full_name`);
+  if(r.ok){const a=await r.json();if(a[0]){sess.profile=a[0];persist();}}
+}
+async function loadSettings(){
+  const r=await api('/rest/v1/settings?select=key,value');if(!r.ok)return;
+  const s={};(await r.json()).forEach(x=>s[x.key]=x.value);
+  if(s.enroll_min!=null)ENR=[s.enroll_min,s.enroll_max];if(s.osy_min!=null)OSY=[s.osy_min,s.osy_max];
+}
+$('#lBtn').onclick=async()=>{
+  $('#loginMsg').textContent='Logging in...';
+  try{
+    const j=await authCall('password',{email:$('#lEmail').value.trim(),password:$('#lPass').value});
+    sess={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at,user:{id:j.user.id,email:j.user.email}};persist();
+    await loadProfile();location.reload();
+  }catch(e){$('#loginMsg').textContent=e instanceof TypeError?'No internet - logging in needs a connection.':e.message;}
+};
+$('#btnOut').onclick=async()=>{
+  const pend=(await all('rec')).filter(r=>r.status==='pending').length;
+  if(pend&&!confirm(pend+' interview(s) are not synced yet. They stay on this tablet, but you must log in again to sync them. Log out?'))return;
+  localStorage.removeItem('fcd-sess');location.reload();
+};
+function needLogin(){toast('Session expired - please log out and log in again to sync.');}
+
+/* ===================== Form ===================== */
+function fieldHTML([k,label,type,req]){
+  let inp;
+  if(type.startsWith('sel:')){const key=type.slice(4);const opts=key==='brgy'?myBrgys():L[key];
+    inp=`<select data-k="${k}" ${req?'required':''}><option value=""></option>${opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select>`;}
+  else inp=`<input data-k="${k}" type="${type}" ${req?'required':''} ${type==='date'?`max="${today}"`:''} ${type==='number'?'min="0" step="any" inputmode="decimal"':''} ${type==='tel'?'inputmode="tel"':''}>`;
+  return `<label>${label}${req?' *':''}${inp}</label>`;
+}
+const sectorHTML=()=>SECTORS.map((s,i)=>`<label class="chk"><input type="checkbox" data-s="${i}"> ${s}</label>`).join('');
+function ageOf(d){if(!d)return null;const b=new Date(d),n=new Date();let a=n.getFullYear()-b.getFullYear();if(n<new Date(n.getFullYear(),b.getMonth(),b.getDate()))a--;return a;}
+const hk=k=>$(`#headFields [data-k="${k}"]`);
+function buildHead(){
+  $('#headFields').innerHTML=HEAD_F.map(fieldHTML).join('');
+  $('#headSectors').innerHTML=sectorHTML();
+  hk('civil_status').addEventListener('change',spouseRule);
+}
+function spouseRule(){const need=['Married','Common Law'].includes(hk('civil_status').value);hk('spouse_name').required=need;hk('spouse_name').placeholder=need?'Required':'';}
+
+function addMember(data){
+  const d=document.createElement('div');d.className='m';
+  d.innerHTML=`<div class="mh"><h2 style="margin:0">Member <span class="n"></span> <small class="mid"></small></h2><button type="button" class="danger rm">Remove</button></div>
+   <div class="grid">${MEM_F.map(fieldHTML).join('')}</div><div class="hint"></div>
+   <details><summary>Sector (tick all that apply)</summary><div class="sectors">${sectorHTML()}</div></details>`;
+  if(data&&data.id){d.dataset.id=data.id;d.querySelector('.mid').textContent=data.id;}
+  d.querySelector('.rm').onclick=()=>{
+    if(d.dataset.id){if(!confirm('Mark this member as removed (moved away / deceased)?'))return;d.dataset.removed='1';d.classList.add('hide');d.querySelectorAll('input,select').forEach(i=>i.disabled=true);}
+    else d.remove();
+    renumber();
+  };
+  d.addEventListener('input',()=>hint(d));
+  $('#members').appendChild(d);
+  if(data)fill(d,data);else{const ln=hk('last_name').value;if(ln)d.querySelector('[data-k="last_name"]').value=ln;}
+  hint(d);renumber();
+  if(!data)d.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function renumber(){[...document.querySelectorAll('#members .m:not(.hide)')].forEach((e,i)=>e.querySelector('.n').textContent=i+1);}
+function hint(d){
+  const age=ageOf(d.querySelector('[data-k="dob"]').value),enr=d.querySelector('[data-k="enrolled"]').value;
+  let h='';
+  if(age!==null){h+=`<span class="tag">Age ${age}</span>`;
+    if(age>=ENR[0]&&age<=ENR[1]&&enr!=='Yes')h+='<span class="tag enr">For Enrollment</span>';
+    if(age>=OSY[0]&&age<=OSY[1]&&enr!=='Yes')h+='<span class="tag osy">Possible OSY</span>';}
+  d.querySelector('.hint').innerHTML=h;
+}
+$('#addM').onclick=()=>addMember();
+
+function readBox(el){
+  const o={};
+  el.querySelectorAll('[data-k]').forEach(i=>{const k=i.dataset.k;let v=i.value.trim();
+    if(v==='')v=null;else if(BOOLK.includes(k))v=(v==='Yes');else if(k==='monthly_income')v=Number(v);o[k]=v;});
+  o.sectors=SECTORS.filter((s,i)=>el.querySelector(`[data-s="${i}"]`).checked);
+  return o;
+}
+function fill(el,d){
+  el.querySelectorAll('[data-k]').forEach(i=>{const k=i.dataset.k;let v=d[k];if(BOOLK.includes(k))v=v===true?'Yes':v===false?'No':'';i.value=v==null?'':v;});
+  (d.sectors||[]).forEach(s=>{const i=SECTORS.indexOf(s);if(i>=0)el.querySelector(`[data-s="${i}"]`).checked=true;});
+}
+
+let editing=null;                               // {id, version} while editing an existing household
+function resetForm(){editing=null;$('#f').reset();$('#members').innerHTML='';$('#editBanner').classList.add('hide');window.scrollTo({top:0,behavior:'smooth'});}
+function newInterview(){resetForm();addMember();tab('new');}
+function startEdit(h){
+  resetForm();editing={id:h.id,version:h.version};
+  fill($('#head'),h);spouseRule();
+  (h.members||[]).sort((a,b)=>(a.seq||99)-(b.seq||99)).forEach(m=>addMember(m));
+  $('#editText').textContent=`Editing ${h.id} - ${h.last_name}, ${h.first_name}`;
+  $('#editBanner').classList.remove('hide');tab('new');
+}
+$('#editCancel').onclick=newInterview;
+
+$('#f').addEventListener('submit',async e=>{
+  e.preventDefault();spouseRule();
+  const f=$('#f');if(!f.checkValidity()){f.reportValidity();return;}
+  const head=readBox($('#head'));
+  const members=[...document.querySelectorAll('#members .m')].map(d=>{const o=readBox(d);if(d.dataset.id)o.id=d.dataset.id;if(d.dataset.removed)o.removed=true;return o;});
+  const rec={clientId:uid(),createdAt:Date.now(),status:'pending',error:'',type:editing?'update':'new',head,members};
+  if(editing){rec.householdId=editing.id;rec.expectedVersion=editing.version;
+    const old=(await one('hh',editing.id))||{id:editing.id,version:editing.version};
+    await put('hh',{...old,...head,members:members.filter(m=>!m.removed),pending:true});}
+  await put('rec',rec);
+  toast('Saved on this tablet'+(navigator.onLine?' - syncing...':' - will sync when online'));
+  newInterview();refresh();syncAll(false);
+});
+
+/* ===================== Sync ===================== */
+let syncing=false;
+async function pullOne(id){
+  const r=await api(`/rest/v1/households?id=eq.${encodeURIComponent(id)}&select=*,members(*)&members.status=eq.active`);
+  if(r.ok){const a=await r.json();if(a[0])await put('hh',a[0]);}
+}
+async function syncAll(manual){
+  if(!sess){return;}
+  if(!navigator.onLine){if(manual)toast('Still offline - records are safe on this tablet');return;}
+  if(syncing)return;syncing=true;let okN=0;
+  try{
+    const recs=(await all('rec')).filter(r=>r.status==='pending').sort((a,b)=>a.createdAt-b.createdAt);
+    for(const r of recs){
+      const isNew=r.type==='new';
+      const body={p:isNew?{client_id:r.clientId,head:r.head,members:r.members}
+        :{client_id:r.clientId,id:r.householdId,expected_version:r.expectedVersion,force:!!r.force,head:r.head,members:r.members}};
+      let resp;
+      try{resp=await api(`/rest/v1/rpc/${isNew?'save_household':'update_household'}`,{method:'POST',body:JSON.stringify(body)});}
+      catch(e){if(e.auth)needLogin();break;}              // network trouble or login problem: keep pending
+      if(resp.status>=500)break;                           // server/paused project: retry later
+      const j=await resp.json().catch(()=>({}));
+      if(!resp.ok){r.status='error';r.error=j.message||('Error '+resp.status);await put('rec',r);continue;}
+      if(j.ok){r.status='synced';r.error='';r.householdId=j.household_id;r.syncedAt=Date.now();okN++;await put('rec',r);try{await pullOne(j.household_id);}catch(e){}}
+      else if(j.conflict){r.status='conflict';r.error='This household was changed by someone else after you downloaded it.';await put('rec',r);}
+    }
+    if(manual||okN)toast(okN?`Synced ${okN} interview(s)`:'Nothing to sync');
+  }finally{syncing=false;refresh();}
+}
+
+/* ===================== Households tab ===================== */
+function brgyOptions(sel,withAll){sel.innerHTML=(withAll?'<option>All</option>':'')+(withAll?L.brgy:myBrgys()).map(b=>`<option>${esc(b)}</option>`).join('');}
+async function renderHH(){
+  const b=$('#hhBrgy').value,q=$('#hhQ').value.trim().toLowerCase();
+  let list=(await all('hh')).filter(h=>(!b||h.barangay===b));
+  if(q)list=list.filter(h=>(h.id+' '+h.last_name+' '+h.first_name).toLowerCase().includes(q));
+  list.sort((a,b)=>a.last_name.localeCompare(b.last_name));
+  $('#hhCount').textContent=`${list.length} household(s)`+(list.length>100?' - showing first 100':'');
+  $('#hhList').innerHTML='';
+  list.slice(0,100).forEach(h=>{
+    const d=document.createElement('div');d.className='rec';
+    d.innerHTML=`<div><b>${esc(h.last_name)}, ${esc(h.first_name)}</b> <small>${h.id}</small><br><small>${esc(h.purok||'')} ${esc(h.barangay)} - ${(h.members||[]).length} member(s)</small> ${h.pending?'<span class="tag pen">Edit pending</span>':''}</div>`;
+    const bt=document.createElement('button');bt.textContent='Update';bt.onclick=()=>startEdit(h);d.appendChild(bt);
+    $('#hhList').appendChild(d);
+  });
+}
+$('#hhBrgy').onchange=renderHH;$('#hhQ').oninput=renderHH;
+$('#hhDl').onclick=async()=>{
+  if(!navigator.onLine){toast('Needs internet to download households');return;}
+  const b=$('#hhBrgy').value;if(!b){toast('No barangay assigned to your account');return;}
+  $('#hhDl').disabled=true;$('#hhCount').textContent='Downloading...';
+  try{
+    for(const h of await all('hh'))if(h.barangay===b&&!h.pending)await del('hh',h.id);
+    const keep=new Set((await all('hh')).map(h=>h.id));let n=0;
+    for(let off=0;;off+=500){
+      const r=await api(`/rest/v1/households?barangay=eq.${encodeURIComponent(b)}&select=*,members(*)&members.status=eq.active&order=id&limit=500&offset=${off}`);
+      if(!r.ok)throw new Error((await r.json()).message||'Download failed');
+      const rows=await r.json();for(const h of rows)if(!keep.has(h.id)){await put('hh',h);n++;}
+      if(rows.length<500)break;
+    }
+    toast(`Downloaded ${n} household(s) for ${b}`);
+  }catch(e){toast(e.message||'Download failed');}
+  $('#hhDl').disabled=false;renderHH();
+};
+
+/* ===================== Outbox ===================== */
+async function renderBox(){
+  const recs=(await all('rec')).sort((a,b)=>b.createdAt-a.createdAt);
+  $('#pc').textContent=recs.filter(r=>r.status==='pending').length;
+  $('#recs').innerHTML=recs.length?'':'<p>Nothing here yet.</p>';
+  recs.forEach(r=>{
+    const d=document.createElement('div');d.className='rec';
+    const tag={synced:`<span class="tag ok">Synced ${esc(r.householdId||'')}</span>`,error:'<span class="tag osy">Error</span>',conflict:'<span class="tag osy">Conflict</span>',pending:'<span class="tag pen">Pending</span>'}[r.status];
+    d.innerHTML=`<div><b>${esc(r.head.last_name)}, ${esc(r.head.first_name)}</b> <small>${r.type==='update'?'update of '+esc(r.householdId):'new household'} - ${r.members.length} member(s)</small><br><small>${new Date(r.createdAt).toLocaleString()}</small><br>${tag} <small>${esc(r.error||'')}</small></div>`;
+    const acts=document.createElement('div');acts.className='row';
+    const mk=(t,cls,fn)=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=fn;acts.appendChild(b);};
+    if(r.status==='conflict'){
+      mk('Overwrite with mine','',async()=>{r.force=true;r.status='pending';r.error='';await put('rec',r);syncAll(true);});
+      mk('Discard mine','sec',async()=>{if(confirm('Discard your changes?')){await del('rec',r.clientId);try{await pullOne(r.householdId);}catch(e){}refresh();}});
+    }else if(r.status==='error'){
+      mk('Retry','',async()=>{r.status='pending';r.error='';await put('rec',r);syncAll(true);});
+      mk('Delete','danger',async()=>{if(confirm('Delete this record from the tablet?')){await del('rec',r.clientId);refresh();}});
+    }else if(r.status==='synced'){mk('Delete','sec',async()=>{await del('rec',r.clientId);refresh();});}
+    d.appendChild(acts);$('#recs').appendChild(d);
+  });
+}
+$('#btnClear').onclick=async()=>{if(!confirm('Remove all SYNCED records from the outbox?'))return;for(const r of await all('rec'))if(r.status==='synced')await del('rec',r.clientId);refresh();};
+$('#btnBackup').onclick=async()=>{const b=new Blob([JSON.stringify(await all('rec'),null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='fcd-outbox-'+today+'.json';a.click();};
+
+/* ===================== Reports (admin) ===================== */
+const RCOLS=['person_id','household_id','full_name','relation','age','sex','barangay','purok','occupation','sectors','is_4ps','walang_gutom','other_dswd_program','for_enrollment','osy_status','unemployed'];
+function repQuery(){
+  const q=[],b=$('#rBrgy').value,k=$('#rQuick').value,s=$('#rSector').value;
+  if(b!=='All')q.push('barangay=eq.'+encodeURIComponent(b));
+  const m={'For Enrollment':'for_enrollment=eq.true','Possible OSY':'osy_status=in.(Yes,Check)','4Ps':'is_4ps=eq.true','Walang Gutom':'walang_gutom=eq.true','Other DSWD Programs':'other_dswd_program=not.is.null','Unemployed':'unemployed=eq.true'};
+  if(m[k])q.push(m[k]);
+  if(s!=='All')q.push('sectors=cs.'+encodeURIComponent('{"'+s+'"}'));
+  return `/rest/v1/v_persons?select=${RCOLS.join(',')}&order=barangay,household_id,person_id${q.length?'&'+q.join('&'):''}`;
+}
+$('#rGo').onclick=async()=>{
+  if(!navigator.onLine){toast('Reports need internet');return;}
+  try{
+    const r=await api(repQuery()+'&limit=300',{headers:{Prefer:'count=exact'}});
+    if(!r.ok)throw new Error((await r.json()).message||'Failed');
+    const rows=await r.json(),tot=(r.headers.get('Content-Range')||'').split('/')[1];
+    $('#rCount').textContent=`${tot} matching record(s)`+(rows.length<tot?` - showing first ${rows.length}`:'');
+    $('#rTable').innerHTML='<tr>'+RCOLS.map(c=>`<th>${c}</th>`).join('')+'</tr>'+rows.map(x=>'<tr>'+RCOLS.map(c=>`<td>${esc(Array.isArray(x[c])?x[c].join('; '):x[c])}</td>`).join('')+'</tr>').join('');
+  }catch(e){toast(e.message);}
+};
+$('#rCsv').onclick=async()=>{
+  if(!navigator.onLine){toast('Reports need internet');return;}
+  try{
+    let rows=[];for(let off=0;;off+=1000){const r=await api(repQuery()+`&limit=1000&offset=${off}`);if(!r.ok)throw new Error('Download failed');const p=await r.json();rows=rows.concat(p);if(p.length<1000)break;}
+    const q=v=>{v=Array.isArray(v)?v.join('; '):v;return v==null?'':'"'+String(v).replace(/"/g,'""')+'"';};
+    const csv=RCOLS.join(',')+'\n'+rows.map(x=>RCOLS.map(c=>q(x[c])).join(',')).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='report-'+today+'.csv';a.click();
+  }catch(e){toast(e.message);}
+};
+
+/* ===================== Tabs / boot ===================== */
+function tab(n){
+  [['new','tNew','vNew'],['hh','tHH','vHH'],['box','tBox','vBox'],['rep','tRep','vRep']].forEach(([k,t,v])=>{$('#'+t).classList.toggle('act',k===n);$('#'+v).classList.toggle('hide',k!==n);});
+  if(n==='hh')renderHH();if(n==='box')renderBox();
+}
+$('#tNew').onclick=()=>tab('new');$('#tHH').onclick=()=>tab('hh');$('#tBox').onclick=()=>tab('box');$('#tRep').onclick=()=>tab('rep');
+$('#btnSync').onclick=()=>{if(!navigator.onLine)toast('Still offline - records are safe on this tablet');else syncAll(true);};
+async function refresh(){
+  $('#net').textContent=navigator.onLine?'Online':'Offline';$('#net').className='pill'+(navigator.onLine?' on':'');
+  renderBox();if(!$('#vHH').classList.contains('hide'))renderHH();
+}
+function setupLists(){
+  brgyOptions($('#hhBrgy'),false);
+  const rb=$('#rBrgy');brgyOptions(rb,true);
+  $('#rQuick').innerHTML=QUICK.map(q=>`<option>${q}</option>`).join('');
+  $('#rSector').innerHTML='<option>All</option>'+SECTORS.map(s=>`<option>${esc(s)}</option>`).join('');
+  $('#tRep').classList.toggle('hide',!isAdmin());
+  const sel=hk('barangay');if(sel){const v=sel.value;sel.innerHTML='<option value=""></option>'+myBrgys().map(b=>`<option>${esc(b)}</option>`).join('');sel.value=v;}
+}
+function showLogin(msg){$('#login').classList.remove('hide');$('#app').classList.add('hide');$('#loginMsg').textContent=msg||'';}
+async function boot(){
+  if(!window.CFG||!CFG.url||!CFG.anon){showLogin('App is not configured: fill in config.js first.');return;}
+  sess=JSON.parse(localStorage.getItem('fcd-sess')||'null');
+  if(!sess){showLogin('');return;}
+  $('#app').classList.remove('hide');
+  $('#who').textContent=(sess.profile&&sess.profile.full_name)||sess.user.email;
+  buildHead();setupLists();addMember();refresh();
+  if(navigator.onLine){try{await loadProfile();await loadSettings();setupLists();$('#who').textContent=(sess.profile&&sess.profile.full_name)||sess.user.email;}catch(e){if(e.auth)needLogin();}}
+  syncAll(false);
+}
+window.addEventListener('online',()=>{refresh();syncAll(false);});
+window.addEventListener('offline',refresh);
+setInterval(()=>{if(sess)syncAll(false);},60000);
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+boot();
+</script>
+</body>
+</html>
