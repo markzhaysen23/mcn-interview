@@ -439,7 +439,7 @@ function setupLists(){
 }
 function showLogin(msg){$('#login').classList.remove('hide');$('#app').classList.add('hide');$('#loginMsg').textContent=msg||'';}
 async function boot(){
-  if(!window.CFG||!CFG.url||!CFG.anon){showLogin('App is not configured: fill in config.js first.');return;}
+  if(typeof CFG==='undefined'||!CFG.url||!CFG.anon||CFG.url.indexOf('YOUR-')>=0||CFG.anon.indexOf('YOUR-')>=0){showLogin('App is not configured: fill in config.js first.');return;}
   sess=JSON.parse(localStorage.getItem('fcd-sess')||'null');
   if(!sess){showLogin('');return;}
   $('#app').classList.remove('hide');
