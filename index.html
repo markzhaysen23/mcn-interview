@@ -120,13 +120,14 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px
   <!-- REPORTS (admin) -->
   <div id="vRep" class="hide">
     <section class="card">
-      <h2>Reports (online, admin)</h2>
+      <h2>Reports (online)</h2>
       <div class="row">
         <label>Barangay<select id="rBrgy"></select></label>
         <label>Quick filter<select id="rQuick"></select></label>
         <label>Sector<select id="rSector"></select></label>
         <button id="rGo">Show</button>
         <button class="sec" id="rCsv">Download CSV</button>
+        <button class="sec" id="rProg">Progress</button>
       </div>
       <p id="rCount" style="font-size:13px"></p>
       <div class="scroll"><table id="rTable"></table></div>
@@ -173,7 +174,11 @@ const put=(s,v)=>tx(s,'readwrite',o=>o.put(v)), all=s=>tx(s,'readonly',o=>o.getA
 let sess=null,refreshing=null;
 const persist=()=>localStorage.setItem('fcd-sess',JSON.stringify(sess));
 const isAdmin=()=>sess&&sess.profile&&sess.profile.role==='admin';
-const myBrgys=()=>isAdmin()?L.brgy:((sess&&sess.profile&&sess.profile.barangays)||[]);
+const isSup=()=>sess&&sess.profile&&sess.profile.role==='supervisor';
+const canEdit=()=>!isSup();                       // supervisors are read-only
+const canReport=()=>isAdmin()||isSup();
+const assigned=()=>(sess&&sess.profile&&sess.profile.barangays)||[];
+const myBrgys=()=>(isAdmin()||(isSup()&&!assigned().length))?L.brgy:assigned();
 async function authCall(grant,body){
   const r=await fetch(`${CFG.url}/auth/v1/token?grant_type=${grant}`,{method:'POST',headers:{apikey:CFG.anon,'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));
@@ -193,8 +198,24 @@ async function api(path,opts={},retry=true){
   return r;
 }
 async function loadProfile(){
-  const r=await api(`/rest/v1/profiles?id=eq.${sess.user.id}&select=role,barangays,full_name`);
+  const r=await api(`/rest/v1/profiles?id=eq.${sess.user.id}&select=role,barangays,full_name,active`);
   if(r.ok){const a=await r.json();if(a[0]){sess.profile=a[0];persist();}}
+}
+let lastCheck=0;
+async function checkAccount(force){
+  if(!force&&Date.now()-lastCheck<300000)return true;          // ask the server at most every 5 minutes
+  lastCheck=Date.now();
+  try{await loadProfile();}catch(e){}
+  if(sess&&sess.profile&&sess.profile.active===false){await lockOut();return false;}
+  return true;
+}
+async function lockOut(){
+  // erase downloaded households and already-synced records; keep UNSYNCED interviews so an admin can recover them
+  for(const h of await all('hh'))await del('hh',h.id);
+  for(const r of await all('rec'))if(r.status==='synced')await del('rec',r.clientId);
+  localStorage.removeItem('fcd-sess');
+  localStorage.setItem('fcd-msg','This account has been disabled. Downloaded data was removed from this tablet. Contact your administrator.');
+  location.reload();
 }
 async function loadSettings(){
   const r=await api('/rest/v1/settings?select=key,value');if(!r.ok)return;
@@ -309,7 +330,7 @@ async function pullOne(id){
 async function syncAll(manual){
   if(!sess){return;}
   if(!navigator.onLine){if(manual)toast('Still offline - records are safe on this tablet');return;}
-  if(syncing)return;syncing=true;let okN=0;
+  if(syncing)return;if(!(await checkAccount(false)))return;syncing=true;let okN=0;
   try{
     const recs=(await all('rec')).filter(r=>r.status==='pending').sort((a,b)=>a.createdAt-b.createdAt);
     for(const r of recs){
@@ -341,7 +362,7 @@ async function renderHH(){
   list.slice(0,100).forEach(h=>{
     const d=document.createElement('div');d.className='rec';
     d.innerHTML=`<div><b>${esc(h.last_name)}, ${esc(h.first_name)}</b> <small>${h.id}</small><br><small>${esc(h.purok||'')} ${esc(h.barangay)} - ${(h.members||[]).length} member(s)</small> ${h.pending?'<span class="tag pen">Edit pending</span>':''}</div>`;
-    const bt=document.createElement('button');bt.textContent='Update';bt.onclick=()=>startEdit(h);d.appendChild(bt);
+    if(canEdit()){const bt=document.createElement('button');bt.textContent='Update';bt.onclick=()=>startEdit(h);d.appendChild(bt);}
     $('#hhList').appendChild(d);
   });
 }
@@ -418,6 +439,18 @@ $('#rCsv').onclick=async()=>{
   }catch(e){toast(e.message);}
 };
 
+$('#rProg').onclick=async()=>{
+  if(!navigator.onLine){toast('Reports need internet');return;}
+  try{
+    const r=await api('/rest/v1/v_progress?select=barangay,enumerator,households,persons,last_entry&order=barangay,enumerator');
+    if(!r.ok)throw new Error((await r.json()).message||'Failed');
+    const rows=await r.json(),C=['barangay','enumerator','households','persons','last_entry'];
+    const th=rows.reduce((a,x)=>a+Number(x.households),0),tp=rows.reduce((a,x)=>a+Number(x.persons),0);
+    $('#rCount').textContent=`Progress: ${th} household(s), ${tp} person(s) interviewed`;
+    $('#rTable').innerHTML='<tr>'+C.map(c=>`<th>${c}</th>`).join('')+'</tr>'+rows.map(x=>'<tr>'+C.map(c=>`<td>${esc(x[c])}</td>`).join('')+'</tr>').join('');
+  }catch(e){toast(e.message);}
+};
+
 /* ===================== Tabs / boot ===================== */
 function tab(n){
   [['new','tNew','vNew'],['hh','tHH','vHH'],['box','tBox','vBox'],['rep','tRep','vRep']].forEach(([k,t,v])=>{$('#'+t).classList.toggle('act',k===n);$('#'+v).classList.toggle('hide',k!==n);});
@@ -431,21 +464,22 @@ async function refresh(){
 }
 function setupLists(){
   brgyOptions($('#hhBrgy'),false);
-  const rb=$('#rBrgy');brgyOptions(rb,true);
+  const rb=$('#rBrgy');rb.innerHTML='<option>All</option>'+myBrgys().map(b=>`<option>${esc(b)}</option>`).join('');
   $('#rQuick').innerHTML=QUICK.map(q=>`<option>${q}</option>`).join('');
   $('#rSector').innerHTML='<option>All</option>'+SECTORS.map(s=>`<option>${esc(s)}</option>`).join('');
-  $('#tRep').classList.toggle('hide',!isAdmin());
+  $('#tRep').classList.toggle('hide',!canReport());$('#tNew').classList.toggle('hide',!canEdit());
+  if(!canEdit()&&!$('#vNew').classList.contains('hide'))tab('rep');
   const sel=hk('barangay');if(sel){const v=sel.value;sel.innerHTML='<option value=""></option>'+myBrgys().map(b=>`<option>${esc(b)}</option>`).join('');sel.value=v;}
 }
-function showLogin(msg){$('#login').classList.remove('hide');$('#app').classList.add('hide');$('#loginMsg').textContent=msg||'';}
+function showLogin(msg){const m=localStorage.getItem('fcd-msg');if(m){msg=m;localStorage.removeItem('fcd-msg');}$('#login').classList.remove('hide');$('#app').classList.add('hide');$('#loginMsg').textContent=msg||'';}
 async function boot(){
   if(typeof CFG==='undefined'||!CFG.url||!CFG.anon||CFG.url.indexOf('YOUR-')>=0||CFG.anon.indexOf('YOUR-')>=0){showLogin('App is not configured: fill in config.js first.');return;}
   sess=JSON.parse(localStorage.getItem('fcd-sess')||'null');
   if(!sess){showLogin('');return;}
   $('#app').classList.remove('hide');
   $('#who').textContent=(sess.profile&&sess.profile.full_name)||sess.user.email;
-  buildHead();setupLists();addMember();refresh();
-  if(navigator.onLine){try{await loadProfile();await loadSettings();setupLists();$('#who').textContent=(sess.profile&&sess.profile.full_name)||sess.user.email;}catch(e){if(e.auth)needLogin();}}
+  buildHead();setupLists();if(canEdit())addMember();refresh();
+  if(navigator.onLine){try{if(!(await checkAccount(true)))return;await loadSettings();setupLists();$('#who').textContent=(sess.profile&&sess.profile.full_name)||sess.user.email;}catch(e){if(e.auth)needLogin();}}
   syncAll(false);
 }
 window.addEventListener('online',()=>{refresh();syncAll(false);});
