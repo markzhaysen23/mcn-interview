@@ -99,6 +99,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px
         <label>Barangay<select id="hhBrgy"></select></label>
         <label>Search name or ID<input id="hhQ" placeholder="e.g. Dela Cruz or HH-00012"></label>
         <button id="hhDl">Download / refresh</button>
+        <button class="sec" id="hhFaced">Print FACED (listed, max 50)</button>
       </div>
       <p id="hhCount" style="font-size:13px"></p>
       <div id="hhList"></div>
@@ -138,6 +139,8 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px
 <div id="toast"></div>
 
 <script src="config.js"></script>
+<script src="pdf-lib.min.js"></script>
+<script src="faced.js"></script>
 <script>
 /* ===================== Reference data ===================== */
 const SECTORS=['Exiting 4Ps HH','Farmer/Agrarian Reform Beneficiary','Fisherfolk','Indigenous Peoples (IP)','Indigent/Poor Family','OFW Dependent','Out-of-School Youth (OSY)','Person Who Uses Drugs (PWUD) - Community-Based','Person with Disability (PWD)','Senior Citizen','Solo Parent','Solo/Orphaned Minor','Urban Poor/Informal Settler','Other'];
@@ -352,20 +355,35 @@ async function syncAll(manual){
 
 /* ===================== Households tab ===================== */
 function brgyOptions(sel,withAll){sel.innerHTML=(withAll?'<option>All</option>':'')+(withAll?L.brgy:myBrgys()).map(b=>`<option>${esc(b)}</option>`).join('');}
+let lastList=[];
 async function renderHH(){
   const b=$('#hhBrgy').value,q=$('#hhQ').value.trim().toLowerCase();
   let list=(await all('hh')).filter(h=>(!b||h.barangay===b));
   if(q)list=list.filter(h=>(h.id+' '+h.last_name+' '+h.first_name).toLowerCase().includes(q));
-  list.sort((a,b)=>a.last_name.localeCompare(b.last_name));
+  list.sort((a,b)=>a.last_name.localeCompare(b.last_name));lastList=list;
   $('#hhCount').textContent=`${list.length} household(s)`+(list.length>100?' - showing first 100':'');
   $('#hhList').innerHTML='';
   list.slice(0,100).forEach(h=>{
     const d=document.createElement('div');d.className='rec';
     d.innerHTML=`<div><b>${esc(h.last_name)}, ${esc(h.first_name)}</b> <small>${h.id}</small><br><small>${esc(h.purok||'')} ${esc(h.barangay)} - ${(h.members||[]).length} member(s)</small> ${h.pending?'<span class="tag pen">Edit pending</span>':''}</div>`;
-    if(canEdit()){const bt=document.createElement('button');bt.textContent='Update';bt.onclick=()=>startEdit(h);d.appendChild(bt);}
+    const acts=document.createElement('div');acts.className='row';
+    const fb=document.createElement('button');fb.className='sec';fb.textContent='FACED';fb.onclick=()=>printFaced([h],`FACED_${h.id}.pdf`);acts.appendChild(fb);
+    if(canEdit()){const bt=document.createElement('button');bt.textContent='Update';bt.onclick=()=>startEdit(h);acts.appendChild(bt);}
+    d.appendChild(acts);
     $('#hhList').appendChild(d);
   });
 }
+async function printFaced(list,name){
+  try{
+    if(typeof PDFLib==='undefined'||typeof facedDownload==='undefined')throw new Error('PDF tool not loaded - open the app once while online');
+    toast('Preparing FACED form...');await facedDownload(list,name);
+  }catch(e){toast(e.message||'Could not create the FACED form');}
+}
+$('#hhFaced').onclick=()=>{
+  if(!lastList.length){toast('No households in the list');return;}
+  if(lastList.length>50){toast('Too many households ('+lastList.length+'). Use Search to narrow it to 50 or fewer.');return;}
+  printFaced(lastList,`FACED_${$('#hhBrgy').value||'list'}_${lastList.length}.pdf`);
+};
 $('#hhBrgy').onchange=renderHH;$('#hhQ').oninput=renderHH;
 $('#hhDl').onclick=async()=>{
   if(!navigator.onLine){toast('Needs internet to download households');return;}
