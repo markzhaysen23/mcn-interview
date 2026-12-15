@@ -45,6 +45,12 @@ details{margin-top:10px}summary{font-weight:600;color:#1f4e79;min-height:36px}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid #e3e8ef;padding:6px;text-align:left;white-space:nowrap}
 .scroll{overflow-x:auto}
 .hide{display:none!important}
+#lock,#mfaScreen{position:fixed;inset:0;z-index:50;background:#f3f5f8;display:flex;align-items:center;justify-content:center;padding:16px}
+#lock .box,#mfaScreen .box{width:min(380px,100%)}
+dialog{border:0;border-radius:12px;padding:18px;width:min(520px,94vw)}
+.notice{max-height:220px;overflow:auto;background:#f3f5f8;border-radius:8px;padding:10px;font-size:13px;line-height:1.45;margin:8px 0}
+.notice p{margin:0 0 8px}
+.draft{color:#c0392b;font-weight:700;font-size:12px}
 </style>
 </head>
 <body>
@@ -63,6 +69,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px
   <h1>Family Composition <small id="who"></small></h1>
   <span id="net" class="pill">Offline</span>
   <button id="btnSync">Sync (<span id="pc">0</span>)</button>
+  <button id="btnLock">Lock</button>
   <button id="btnOut">Log out</button>
 </header>
 <main>
@@ -71,12 +78,23 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px
     <button id="tHH">Households</button>
     <button id="tBox">Outbox</button>
     <button id="tRep" class="hide">Reports</button>
+    <button id="tAct" class="hide">Activity</button>
   </div>
 
   <!-- NEW / EDIT -->
   <div id="vNew">
     <div id="editBanner" class="banner hide"><span id="editText"></span><button type="button" class="sec" id="editCancel">Cancel edit</button></div>
     <form id="f" novalidate>
+      <section class="card" id="consentBox">
+        <h2>Data Privacy Notice and Consent <span id="noticeDraft" class="draft hide">(DRAFT)</span></h2>
+        <div id="consentDone" class="hint hide"></div>
+        <div id="consentAsk">
+          <label style="max-width:240px">Language<select id="noticeLang"><option value="en">English</option><option value="fil">Filipino</option></select></label>
+          <div id="noticeText" class="notice"></div>
+          <label class="chk"><input type="checkbox" id="consentChk"> <span id="consentLabel"></span></label>
+          <div class="hint">When you save, the system records the date and the enumerator's name with this household.</div>
+        </div>
+      </section>
       <section class="card" id="head">
         <h2>Household Head Profile</h2>
         <div class="grid" id="headFields"></div>
@@ -134,13 +152,52 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px
       <div class="scroll"><table id="rTable"></table></div>
     </section>
   </div>
+  <!-- ACTIVITY (admin) -->
+  <div id="vAct" class="hide">
+    <section class="card">
+      <h2>Activity log (admin)</h2>
+      <div class="row">
+        <label>Household / record ID<input id="aId" placeholder="e.g. HH-00012"></label>
+        <label>Action<select id="aAct"><option>All</option><option>insert</option><option>update</option><option>account_change</option><option>login</option><option>faced_print</option><option>report_csv</option></select></label>
+        <button id="aGo">Show</button>
+      </div>
+      <p id="aCount" style="font-size:13px"></p>
+      <div class="scroll"><table id="aTable"></table></div>
+    </section>
+  </div>
 </main>
 </div>
 <div id="toast"></div>
+<div id="lock" class="hide"><div class="box">
+  <h2 id="lockTitle">Enter your PIN</h2>
+  <p id="lockMsg" style="font-size:14px"></p>
+  <label>PIN (6 digits)<input id="pin1" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <label id="lockL2" class="hide" style="margin-top:10px">Confirm PIN<input id="pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <button id="lockBtn" style="width:100%;margin-top:12px">Unlock</button>
+  <button id="lockForgot" class="sec" style="width:100%;margin-top:8px">Forgot PIN</button>
+</div></div>
+<div id="mfaScreen" class="hide"><div class="box">
+  <h2>Two-step login</h2>
+  <p style="font-size:14px">Enter the 6-digit code from your authenticator app.</p>
+  <label>Code<input id="mfaLogin" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+  <p id="mfaLoginMsg" style="font-size:14px;color:#c0392b"></p>
+  <button id="mfaLoginBtn" style="width:100%">Verify</button>
+  <button id="mfaLoginCancel" class="sec" style="width:100%;margin-top:8px">Cancel</button>
+</div></div>
+<dialog id="mfaDlg">
+  <h2>Set up two-step login</h2>
+  <p style="font-size:14px">1) Install an authenticator app (Google Authenticator, Microsoft Authenticator or similar). 2) Scan this code, or type the key. 3) Enter the 6-digit code the app shows.</p>
+  <div style="text-align:center"><img id="mfaQr" alt="QR code" style="width:200px;height:200px"></div>
+  <p style="font-size:12px;word-break:break-all">Key: <code id="mfaSecret"></code></p>
+  <label>6-digit code<input id="mfaCode" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <p id="mfaMsg" style="font-size:14px;color:#c0392b"></p>
+  <div class="row"><button id="mfaOk">Confirm</button><button class="sec" id="mfaLater">Later</button></div>
+</dialog>
 
 <script src="config.js"></script>
 <script src="pdf-lib.min.js"></script>
 <script src="faced.js"></script>
+<script src="notice.js"></script>
 <script>
 /* ===================== Reference data ===================== */
 const SECTORS=['Exiting 4Ps HH','Farmer/Agrarian Reform Beneficiary','Fisherfolk','Indigenous Peoples (IP)','Indigent/Poor Family','OFW Dependent','Out-of-School Youth (OSY)','Person Who Uses Drugs (PWUD) - Community-Based','Person with Disability (PWD)','Senior Citizen','Solo Parent','Solo/Orphaned Minor','Urban Poor/Informal Settler','Other'];
@@ -156,6 +213,7 @@ const L={
  brgy:['Apuao','Barangay I','Barangay II','Barangay III','Barangay IV','Barangay V','Barangay VI','Barangay VII','Caringo','Catandunganon','Cayucyucan','Colasi','Del Rosario','Gaboc','Hamoraon','Hinipaan','Lalawigan','Lanot','Mambungalon','Manguisoc','Masalongsalong','Matoogtoog','Pambuhan','Quinapaguian','San Roque','Tarum']
 };
 const QUICK=['All','For Enrollment','Possible OSY','4Ps','Walang Gutom','Other DSWD Programs','Unemployed'];
+let ENFORCE_MFA=false;
 let ENR=[2,3],OSY=[6,24];                      // hints only; refreshed from the database settings when online
 /* [db column, label, type, required] */
 const HEAD_F=[['last_name','Last Name','text',1],['first_name','First Name','text',1],['middle_name','Middle Name','text'],['name_ext','Name Ext.','sel:ext'],['dob','Date of Birth','date',1],['sex','Sex','sel:sex',1],['civil_status','Civil Status','sel:civil',1],['spouse_name','Spouse of Household Head','text'],['pob','Place of Birth','text'],['religion','Religion','sel:religion'],['occupation','Occupation','text'],['monthly_income','Monthly Family Net Income','number'],['purok','Purok','text'],['barangay','Barangay','sel:brgy',1],['contact','Contact Number','tel'],['education','Educational Attainment','sel:edu'],['residency_location','Residency Location','sel:risk'],['is_4ps','4Ps Beneficiary','sel:yn'],['walang_gutom','Walang Gutom Program','sel:yn'],['other_dswd_program','Other DSWD Program','text']];
@@ -171,11 +229,26 @@ function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';cl
 /* ===================== IndexedDB ===================== */
 const DB=new Promise((res,rej)=>{const r=indexedDB.open('fcd-sb',1);r.onupgradeneeded=()=>{r.result.createObjectStore('rec',{keyPath:'clientId'});r.result.createObjectStore('hh',{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
 async function tx(store,mode,fn){const db=await DB;return new Promise((res,rej)=>{const t=db.transaction(store,mode);const r=fn(t.objectStore(store));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);});}
-const put=(s,v)=>tx(s,'readwrite',o=>o.put(v)), all=s=>tx(s,'readonly',o=>o.getAll()), one=(s,k)=>tx(s,'readonly',o=>o.get(k)), del=(s,k)=>tx(s,'readwrite',o=>o.delete(k));
+/* ---- encryption at rest: AES-GCM key derived from the PIN; the key lives only in memory ---- */
+let dk=null,hhCache=null;
+const te=new TextEncoder(),td=new TextDecoder();
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s);};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function deriveKey(pin,salt,iter){const base=await crypto.subtle.importKey('raw',te.encode(pin),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
+async function encJ(obj){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},dk,te.encode(JSON.stringify(obj))));return {iv:b64(iv),ct:b64(ct)};}
+async function decJ(o){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},dk,unb64(o.ct));return JSON.parse(td.decode(pt));}
+const KP=s=>s==='rec'?'clientId':'id';
+async function wrap(s,v){if(!dk)throw new Error('The app is locked');return {[KP(s)]:v[KP(s)],_e:await encJ(v)};}
+const unwrap=async r=>r&&r._e?await decJ(r._e):r;
+const put=async(s,v)=>{const w=await wrap(s,v);if(s==='hh')hhCache=null;return tx(s,'readwrite',o=>o.put(w));};
+const all=async s=>{if(s==='hh'&&hhCache)return hhCache.slice();const rows=await tx(s,'readonly',o=>o.getAll());const out=await Promise.all(rows.map(unwrap));if(s==='hh')hhCache=out;return out.slice();};
+const one=async(s,k)=>unwrap(await tx(s,'readonly',o=>o.get(k)));
+const del=(s,k)=>{if(s==='hh')hhCache=null;return tx(s,'readwrite',o=>o.delete(k));};
 
 /* ===================== Auth + API ===================== */
 let sess=null,refreshing=null;
-const persist=()=>localStorage.setItem('fcd-sess',JSON.stringify(sess));
+let persistChain=Promise.resolve();
+const persist=()=>{persistChain=persistChain.then(async()=>{if(dk&&sess)localStorage.setItem('fcd-sess2',JSON.stringify(await encJ(sess)));}).catch(()=>{});return persistChain;};
 const isAdmin=()=>sess&&sess.profile&&sess.profile.role==='admin';
 const isSup=()=>sess&&sess.profile&&sess.profile.role==='supervisor';
 const canEdit=()=>!isSup();                       // supervisors are read-only
@@ -216,28 +289,84 @@ async function lockOut(){
   // erase downloaded households and already-synced records; keep UNSYNCED interviews so an admin can recover them
   for(const h of await all('hh'))await del('hh',h.id);
   for(const r of await all('rec'))if(r.status==='synced')await del('rec',r.clientId);
-  localStorage.removeItem('fcd-sess');
+  localStorage.removeItem('fcd-sess');localStorage.removeItem('fcd-sess2');
   localStorage.setItem('fcd-msg','This account has been disabled. Downloaded data was removed from this tablet. Contact your administrator.');
   location.reload();
 }
 async function loadSettings(){
   const r=await api('/rest/v1/settings?select=key,value');if(!r.ok)return;
   const s={};(await r.json()).forEach(x=>s[x.key]=x.value);
-  if(s.enroll_min!=null)ENR=[s.enroll_min,s.enroll_max];if(s.osy_min!=null)OSY=[s.osy_min,s.osy_max];
+  if(s.enroll_min!=null)ENR=[s.enroll_min,s.enroll_max];if(s.osy_min!=null)OSY=[s.osy_min,s.osy_max];ENFORCE_MFA=s.enforce_mfa===1;
 }
+let mfaFid=null,mfaOnly=false,mfaEnrollId=null,mfaAsked=false;
+function aalOf(tok){try{return JSON.parse(atob(tok.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).aal;}catch(e){return null;}}
 $('#lBtn').onclick=async()=>{
   $('#loginMsg').textContent='Logging in...';
   try{
     const j=await authCall('password',{email:$('#lEmail').value.trim(),password:$('#lPass').value});
-    sess={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at,user:{id:j.user.id,email:j.user.email}};persist();
-    await loadProfile();location.reload();
+    $('#lPass').value='';
+    await afterAuth(j);
   }catch(e){$('#loginMsg').textContent=e instanceof TypeError?'No internet - logging in needs a connection.':e.message;}
+};
+async function afterAuth(j){
+  sess={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at,user:{id:j.user.id,email:j.user.email}};
+  const f=((j.user&&j.user.factors)||[]).find(x=>x.factor_type==='totp'&&x.status==='verified');
+  if(f&&aalOf(j.access_token)!=='aal2'){mfaOnly=false;showMfaScreen(f.id);return;}
+  await finishLogin();
+}
+function showMfaScreen(fid){mfaFid=fid;$('#mfaLogin').value='';$('#mfaLoginMsg').textContent='';$('#login').classList.add('hide');$('#mfaScreen').classList.remove('hide');setTimeout(()=>$('#mfaLogin').focus(),50);}
+async function mfaVerify(fid,code){        // challenge + verify; upgrades the current session to "aal2"
+  const h={apikey:CFG.anon,Authorization:'Bearer '+sess.access_token,'Content-Type':'application/json'};
+  const c=await fetch(`${CFG.url}/auth/v1/factors/${fid}/challenge`,{method:'POST',headers:h,body:'{}'});
+  const cj=await c.json().catch(()=>({}));if(!c.ok)throw new Error(cj.msg||cj.message||'Could not start the check');
+  const v=await fetch(`${CFG.url}/auth/v1/factors/${fid}/verify`,{method:'POST',headers:h,body:JSON.stringify({challenge_id:cj.id,code})});
+  const vj=await v.json().catch(()=>({}));if(!v.ok)throw new Error(vj.msg||vj.message||'Wrong code');
+  sess.access_token=vj.access_token;sess.refresh_token=vj.refresh_token;sess.expires_at=vj.expires_at||Math.floor(Date.now()/1000)+(vj.expires_in||3600);
+}
+$('#mfaLoginBtn').onclick=async()=>{
+  const code=$('#mfaLogin').value.trim();if(!/^\d{6}$/.test(code)){$('#mfaLoginMsg').textContent='Enter the 6-digit code.';return;}
+  try{
+    await mfaVerify(mfaFid,code);$('#mfaScreen').classList.add('hide');
+    if(mfaOnly){await persist();startApp(false);}else await finishLogin();
+  }catch(e){$('#mfaLoginMsg').textContent=e instanceof TypeError?'No internet.':e.message;}
+};
+$('#mfaLogin').addEventListener('keydown',e=>{if(e.key==='Enter')$('#mfaLoginBtn').click();});
+$('#mfaLoginCancel').onclick=()=>{if(mfaOnly){signOutLocal('A two-step code is required to use this account.');return;}sess=null;$('#mfaScreen').classList.add('hide');$('#login').classList.remove('hide');$('#loginMsg').textContent='';};
+async function finishLogin(){
+  try{await loadProfile();}catch(e){}
+  const go=async()=>{await persist();localStorage.removeItem('fcd-sess');startApp(true);};
+  if(!pinMeta())showLock('set',go);else if(dk)await go();else showLock('unlock',go);
+}
+/* ---- two-step login enrolment (admins and supervisors) ---- */
+async function ensureMfa(){
+  if(!(isAdmin()||isSup())||!navigator.onLine||mfaAsked)return;
+  try{
+    const r=await api('/auth/v1/user');const u=await r.json();const fs=u.factors||[];
+    const ver=fs.find(f=>f.factor_type==='totp'&&f.status==='verified');
+    if(ver){if(ENFORCE_MFA&&aalOf(sess.access_token)!=='aal2'){mfaAsked=true;mfaOnly=true;showMfaScreen(ver.id);}return;}
+    mfaAsked=true;await openEnroll(fs.filter(f=>f.status==='unverified'));
+  }catch(e){}
+}
+async function openEnroll(stale){
+  for(const f of stale){try{await api('/auth/v1/factors/'+f.id,{method:'DELETE'});}catch(e){}}
+  const r=await api('/auth/v1/factors',{method:'POST',body:JSON.stringify({factor_type:'totp',issuer:'MSWDO Mercedes FCD',friendly_name:'FCD '+new Date().toISOString()})});
+  const j=await r.json();if(!r.ok)throw new Error(j.msg||j.message||'Could not start setup');
+  mfaEnrollId=j.id;$('#mfaQr').src=j.totp.qr_code;$('#mfaSecret').textContent=j.totp.secret;$('#mfaCode').value='';$('#mfaMsg').textContent='';
+  $('#mfaLater').classList.toggle('hide',ENFORCE_MFA);$('#mfaDlg').showModal();
+}
+$('#mfaDlg').addEventListener('cancel',e=>{if(ENFORCE_MFA)e.preventDefault();});
+$('#mfaLater').onclick=()=>$('#mfaDlg').close();
+$('#mfaOk').onclick=async()=>{
+  const code=$('#mfaCode').value.trim();if(!/^\d{6}$/.test(code)){$('#mfaMsg').textContent='Enter the 6-digit code.';return;}
+  try{await mfaVerify(mfaEnrollId,code);await persist();$('#mfaDlg').close();toast('Two-step login is now on for your account.');}
+  catch(e){$('#mfaMsg').textContent=e instanceof TypeError?'No internet.':e.message;}
 };
 $('#btnOut').onclick=async()=>{
   const pend=(await all('rec')).filter(r=>r.status==='pending').length;
   if(pend&&!confirm(pend+' interview(s) are not synced yet. They stay on this tablet, but you must log in again to sync them. Log out?'))return;
-  localStorage.removeItem('fcd-sess');location.reload();
+  signOutLocal('');
 };
+$('#btnLock').onclick=()=>{locked=true;showLock('relock',()=>{});};
 function needLogin(){toast('Session expired - please log out and log in again to sync.');}
 
 /* ===================== Form ===================== */
@@ -298,12 +427,27 @@ function fill(el,d){
   (d.sectors||[]).forEach(s=>{const i=SECTORS.indexOf(s);if(i>=0)el.querySelector(`[data-s="${i}"]`).checked=true;});
 }
 
+function renderNotice(){
+  const n=PRIVACY_NOTICE[$('#noticeLang').value]||PRIVACY_NOTICE.en;
+  $('#noticeText').innerHTML='<p><b>'+esc(n.title)+'</b></p>'+n.body.map(p=>'<p>'+esc(p)+'</p>').join('');
+  $('#consentLabel').textContent=n.consent;
+  $('#noticeDraft').classList.toggle('hide',!/DRAFT/i.test(PRIVACY_NOTICE.version));
+}
+$('#noticeLang').onchange=renderNotice;
+const consentNeeded=()=>!$('#consentAsk').classList.contains('hide');
+function setConsentUI(h){
+  const done=!!(h&&h.consent_given===true);
+  $('#consentAsk').classList.toggle('hide',done);$('#consentDone').classList.toggle('hide',!done);
+  $('#consentChk').required=!done;
+  $('#consentDone').textContent=done?'Consent already recorded'+(h.consent_at?' on '+new Date(h.consent_at).toLocaleDateString():'')+(h.consent_by_name?' by '+h.consent_by_name:'')+'.':'';
+  renderNotice();
+}
 let editing=null;                               // {id, version} while editing an existing household
-function resetForm(){editing=null;$('#f').reset();$('#members').innerHTML='';$('#editBanner').classList.add('hide');window.scrollTo({top:0,behavior:'smooth'});}
+function resetForm(){editing=null;$('#f').reset();setConsentUI(null);$('#members').innerHTML='';$('#editBanner').classList.add('hide');window.scrollTo({top:0,behavior:'smooth'});}
 function newInterview(){resetForm();addMember();tab('new');}
 function startEdit(h){
   resetForm();editing={id:h.id,version:h.version};
-  fill($('#head'),h);spouseRule();
+  fill($('#head'),h);spouseRule();setConsentUI(h);
   (h.members||[]).sort((a,b)=>(a.seq||99)-(b.seq||99)).forEach(m=>addMember(m));
   $('#editText').textContent=`Editing ${h.id} - ${h.last_name}, ${h.first_name}`;
   $('#editBanner').classList.remove('hide');tab('new');
@@ -314,6 +458,7 @@ $('#f').addEventListener('submit',async e=>{
   e.preventDefault();spouseRule();
   const f=$('#f');if(!f.checkValidity()){f.reportValidity();return;}
   const head=readBox($('#head'));
+  if(consentNeeded()){head.consent_given=true;head.consent_at=new Date().toISOString();head.consent_version=PRIVACY_NOTICE.version;}
   const members=[...document.querySelectorAll('#members .m')].map(d=>{const o=readBox(d);if(d.dataset.id)o.id=d.dataset.id;if(d.dataset.removed)o.removed=true;return o;});
   const rec={clientId:uid(),createdAt:Date.now(),status:'pending',error:'',type:editing?'update':'new',head,members};
   if(editing){rec.householdId=editing.id;rec.expectedVersion=editing.version;
@@ -323,6 +468,26 @@ $('#f').addEventListener('submit',async e=>{
   toast('Saved on this tablet'+(navigator.onLine?' - syncing...':' - will sync when online'));
   newInterview();refresh();syncAll(false);
 });
+
+/* ===================== Activity events (queued offline, sent when online) ===================== */
+function logEvent(action,detail){
+  const q=JSON.parse(localStorage.getItem('fcd-evq')||'[]');
+  q.push({action,detail:Object.assign({at:new Date().toISOString()},detail||{})});
+  localStorage.setItem('fcd-evq',JSON.stringify(q.slice(-200)));flushEvents();
+}
+let flushing=false;
+async function flushEvents(){
+  if(flushing||!navigator.onLine||!sess)return;flushing=true;
+  try{
+    const q=JSON.parse(localStorage.getItem('fcd-evq')||'[]');
+    while(q.length){
+      const r=await api('/rest/v1/rpc/log_event',{method:'POST',body:JSON.stringify({p_action:q[0].action,p_detail:q[0].detail})});
+      if(!r.ok&&r.status>=500)break;
+      q.shift();localStorage.setItem('fcd-evq',JSON.stringify(q));
+    }
+  }catch(e){}
+  flushing=false;
+}
 
 /* ===================== Sync ===================== */
 let syncing=false;
@@ -349,6 +514,7 @@ async function syncAll(manual){
       if(j.ok){r.status='synced';r.error='';r.householdId=j.household_id;r.syncedAt=Date.now();okN++;await put('rec',r);try{await pullOne(j.household_id);}catch(e){}}
       else if(j.conflict){r.status='conflict';r.error='This household was changed by someone else after you downloaded it.';await put('rec',r);}
     }
+    flushEvents();
     if(manual||okN)toast(okN?`Synced ${okN} interview(s)`:'Nothing to sync');
   }finally{syncing=false;refresh();}
 }
@@ -376,7 +542,7 @@ async function renderHH(){
 async function printFaced(list,name){
   try{
     if(typeof PDFLib==='undefined'||typeof facedDownload==='undefined')throw new Error('PDF tool not loaded - open the app once while online');
-    toast('Preparing FACED form...');await facedDownload(list,name);
+    toast('Preparing FACED form...');await facedDownload(list,name);logEvent('faced_print',{count:list.length,ids:list.slice(0,50).map(h=>h.id)});
   }catch(e){toast(e.message||'Could not create the FACED form');}
 }
 $('#hhFaced').onclick=()=>{
@@ -453,7 +619,7 @@ $('#rCsv').onclick=async()=>{
     let rows=[];for(let off=0;;off+=1000){const r=await api(repQuery()+`&limit=1000&offset=${off}`);if(!r.ok)throw new Error('Download failed');const p=await r.json();rows=rows.concat(p);if(p.length<1000)break;}
     const q=v=>{v=Array.isArray(v)?v.join('; '):v;return v==null?'':'"'+String(v).replace(/"/g,'""')+'"';};
     const csv=RCOLS.join(',')+'\n'+rows.map(x=>RCOLS.map(c=>q(x[c])).join(',')).join('\n');
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='report-'+today+'.csv';a.click();
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='report-'+today+'.csv';a.click();logEvent('report_csv',{rows:rows.length,barangay:$('#rBrgy').value,quick:$('#rQuick').value,sector:$('#rSector').value});
   }catch(e){toast(e.message);}
 };
 
@@ -469,12 +635,26 @@ $('#rProg').onclick=async()=>{
   }catch(e){toast(e.message);}
 };
 
+$('#aGo').onclick=async()=>{
+  if(!navigator.onLine){toast('The activity log needs internet');return;}
+  const q=[],id=$('#aId').value.trim(),act=$('#aAct').value;
+  if(id)q.push('or='+encodeURIComponent('(record_id.eq.'+id+',household_id.eq.'+id+')'));
+  if(act!=='All')q.push('action=eq.'+encodeURIComponent(act));
+  try{
+    const r=await api('/rest/v1/v_audit?select=at,user_name,action,table_name,record_id,detail&order=id.desc&limit=200'+(q.length?'&'+q.join('&'):''),{headers:{Prefer:'count=exact'}});
+    if(!r.ok)throw new Error((await r.json()).message||'Failed');
+    const rows=await r.json(),tot=(r.headers.get('Content-Range')||'').split('/')[1];
+    $('#aCount').textContent=`${tot} event(s)`+(rows.length<tot?` - showing the latest ${rows.length}`:'');
+    $('#aTable').innerHTML='<tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Details</th></tr>'+rows.map(x=>{const d=JSON.stringify(x.detail||{});return `<tr><td>${esc(new Date(x.at).toLocaleString())}</td><td>${esc(x.user_name)}</td><td>${esc(x.action)}</td><td>${esc(x.record_id||'')}</td><td title="${esc(d)}">${esc(d.length>140?d.slice(0,140)+'...':d)}</td></tr>`;}).join('');
+  }catch(e){toast(e.message);}
+};
+
 /* ===================== Tabs / boot ===================== */
 function tab(n){
-  [['new','tNew','vNew'],['hh','tHH','vHH'],['box','tBox','vBox'],['rep','tRep','vRep']].forEach(([k,t,v])=>{$('#'+t).classList.toggle('act',k===n);$('#'+v).classList.toggle('hide',k!==n);});
+  [['new','tNew','vNew'],['hh','tHH','vHH'],['box','tBox','vBox'],['rep','tRep','vRep'],['act','tAct','vAct']].forEach(([k,t,v])=>{$('#'+t).classList.toggle('act',k===n);$('#'+v).classList.toggle('hide',k!==n);});
   if(n==='hh')renderHH();if(n==='box')renderBox();
 }
-$('#tNew').onclick=()=>tab('new');$('#tHH').onclick=()=>tab('hh');$('#tBox').onclick=()=>tab('box');$('#tRep').onclick=()=>tab('rep');
+$('#tNew').onclick=()=>tab('new');$('#tHH').onclick=()=>tab('hh');$('#tBox').onclick=()=>tab('box');$('#tRep').onclick=()=>tab('rep');$('#tAct').onclick=()=>tab('act');
 $('#btnSync').onclick=()=>{if(!navigator.onLine)toast('Still offline - records are safe on this tablet');else syncAll(true);};
 async function refresh(){
   $('#net').textContent=navigator.onLine?'Online':'Offline';$('#net').className='pill'+(navigator.onLine?' on':'');
@@ -485,20 +665,116 @@ function setupLists(){
   const rb=$('#rBrgy');rb.innerHTML='<option>All</option>'+myBrgys().map(b=>`<option>${esc(b)}</option>`).join('');
   $('#rQuick').innerHTML=QUICK.map(q=>`<option>${q}</option>`).join('');
   $('#rSector').innerHTML='<option>All</option>'+SECTORS.map(s=>`<option>${esc(s)}</option>`).join('');
-  $('#tRep').classList.toggle('hide',!canReport());$('#tNew').classList.toggle('hide',!canEdit());
+  $('#tRep').classList.toggle('hide',!canReport());$('#tAct').classList.toggle('hide',!isAdmin());$('#tNew').classList.toggle('hide',!canEdit());
   if(!canEdit()&&!$('#vNew').classList.contains('hide'))tab('rep');
   const sel=hk('barangay');if(sel){const v=sel.value;sel.innerHTML='<option value=""></option>'+myBrgys().map(b=>`<option>${esc(b)}</option>`).join('');sel.value=v;}
 }
-function showLogin(msg){const m=localStorage.getItem('fcd-msg');if(m){msg=m;localStorage.removeItem('fcd-msg');}$('#login').classList.remove('hide');$('#app').classList.add('hide');$('#loginMsg').textContent=msg||'';}
+/* ===================== PIN lock, idle lock, auto sign-out ===================== */
+const LOCK_MIN=10, SIGNOUT_HOURS=12, MAX_BAD=10, PIN_ITER=250000;   // lock after 10 min idle; sign out after 12 h idle; erase after 10 wrong PINs
+const pinMeta=()=>JSON.parse(localStorage.getItem('fcd-pin')||'null');
+const getBad=()=>JSON.parse(localStorage.getItem('fcd-bad')||'{"n":0,"until":0}');
+let lockMode='',lockDone=null,lastActive=Date.now(),locked=false;
+const lockMsg=t=>{$('#lockMsg').textContent=t||'';};
+function showLock(mode,done){
+  lockMode=mode;lockDone=done;
+  $('#lockTitle').textContent=mode==='set'?'Create a 6-digit PIN':'Enter your PIN';
+  lockMsg(mode==='set'?'This PIN protects the data saved on this tablet. You will need it whenever the app is reopened and after 10 minutes of inactivity.':(mode==='relock'?'Locked.':''));
+  $('#lockL2').classList.toggle('hide',mode!=='set');$('#lockForgot').classList.toggle('hide',mode==='set');
+  $('#lockBtn').textContent=mode==='set'?'Save PIN':'Unlock';
+  $('#pin1').value='';$('#pin2').value='';
+  $('#lock').classList.remove('hide');$('#login').classList.add('hide');
+  setTimeout(()=>$('#pin1').focus(),50);
+}
+async function setupPin(pin){
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  dk=await deriveKey(pin,salt,PIN_ITER);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},dk,te.encode('ok')));
+  localStorage.setItem('fcd-pin',JSON.stringify({salt:b64(salt),iter:PIN_ITER,iv:b64(iv),ct:b64(ct)}));
+  hhCache=null;                                   // encrypt anything already stored in plain form
+  for(const st of ['rec','hh']){const rows=await tx(st,'readonly',o=>o.getAll());for(const r of rows)if(!r._e)await put(st,r);}
+}
+async function tryPin(pin){
+  const m=pinMeta();if(!m)return false;
+  try{const key=await deriveKey(pin,unb64(m.salt),m.iter);
+    const v=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(m.iv)},key,unb64(m.ct));
+    if(td.decode(v)==='ok'){dk=key;return true;}}catch(e){}
+  return false;
+}
+async function wipeAll(msg){
+  try{await tx('hh','readwrite',o=>o.clear());await tx('rec','readwrite',o=>o.clear());}catch(e){}
+  ['fcd-pin','fcd-sess','fcd-sess2','fcd-bad','fcd-evq'].forEach(k=>localStorage.removeItem(k));
+  localStorage.setItem('fcd-msg',msg);dk=null;location.reload();
+}
+function signOutLocal(msg){localStorage.removeItem('fcd-sess2');localStorage.removeItem('fcd-sess');if(msg)localStorage.setItem('fcd-msg',msg);location.reload();}
+$('#lockBtn').onclick=async()=>{
+  const p=$('#pin1').value.trim(),b=$('#lockBtn');
+  if(lockMode==='set'){
+    if(!/^\d{6}$/.test(p)){lockMsg('The PIN must be exactly 6 digits.');return;}
+    if(/^(\d)\1{5}$/.test(p)||'0123456789'.includes(p)||'9876543210'.includes(p)){lockMsg('Choose a PIN that is not one repeated digit or a simple sequence.');return;}
+    if(p!==$('#pin2').value.trim()){lockMsg('The two PINs do not match.');return;}
+    b.disabled=true;lockMsg('Saving...');
+    try{await setupPin(p);}catch(e){b.disabled=false;lockMsg('Could not set the PIN: '+e.message);return;}
+    b.disabled=false;$('#lock').classList.add('hide');locked=false;lastActive=Date.now();if(lockDone)await lockDone();return;
+  }
+  const bad=getBad();
+  if(Date.now()<bad.until){lockMsg('Too many wrong attempts. Wait '+Math.ceil((bad.until-Date.now())/1000)+' seconds.');return;}
+  b.disabled=true;lockMsg('Checking...');
+  const ok=await tryPin(p);b.disabled=false;
+  if(ok){localStorage.removeItem('fcd-bad');$('#lock').classList.add('hide');locked=false;lastActive=Date.now();if(lockDone)await lockDone();return;}
+  const n=bad.n+1;
+  if(n>=MAX_BAD){await wipeAll('Too many wrong PIN attempts. The data saved on this tablet was erased. Log in again and set a new PIN.');return;}
+  localStorage.setItem('fcd-bad',JSON.stringify({n,until:n>=5?Date.now()+30000*(n-4):0}));
+  $('#pin1').value='';lockMsg('Wrong PIN. '+(MAX_BAD-n)+' attempt(s) left before the data on this tablet is erased.');
+};
+['pin1','pin2'].forEach(id=>$('#'+id).addEventListener('keydown',e=>{if(e.key==='Enter')$('#lockBtn').click();}));
+$('#lockForgot').onclick=()=>{if(confirm('Forgot PIN will ERASE everything saved on this tablet, including interviews that are not synced yet. Continue?'))wipeAll('PIN reset. The data on this tablet was erased. Log in and set a new PIN.');};
+['pointerdown','keydown','touchstart','wheel'].forEach(ev=>addEventListener(ev,()=>{if(!locked)lastActive=Date.now();},{passive:true,capture:true}));
+function idleCheck(){
+  if(!sess||!dk||locked)return;
+  const idle=Date.now()-lastActive;
+  if(idle>SIGNOUT_HOURS*3600e3){signOutLocal('Signed out after a long period of inactivity. Log in again.');return;}
+  if(idle>LOCK_MIN*60e3){locked=true;showLock('relock',()=>{});}
+}
+setInterval(idleCheck,15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)idleCheck();});
+
+/* ===================== Start-up ===================== */
+function showLogin(msg){const m=localStorage.getItem('fcd-msg');if(m){msg=m;localStorage.removeItem('fcd-msg');}
+  $('#lock').classList.add('hide');$('#mfaScreen').classList.add('hide');$('#login').classList.remove('hide');$('#app').classList.add('hide');$('#loginMsg').textContent=msg||'';}
+async function startApp(fresh){
+  $('#login').classList.add('hide');$('#mfaScreen').classList.add('hide');$('#app').classList.remove('hide');
+  $('#who').textContent=(sess.profile&&sess.profile.full_name)||sess.user.email;
+  buildHead();setupLists();if(canEdit())addMember();setConsentUI(null);refresh();
+  lastActive=Date.now();
+  if(navigator.onLine){
+    try{
+      if(!(await checkAccount(true)))return;
+      await loadSettings();setupLists();
+      $('#who').textContent=(sess.profile&&sess.profile.full_name)||sess.user.email;
+      if(fresh)logEvent('login',{});
+      flushEvents();ensureMfa();
+    }catch(e){if(e.auth)needLogin();}
+  }
+  syncAll(false);
+}
 async function boot(){
   if(typeof CFG==='undefined'||!CFG.url||!CFG.anon||CFG.url.indexOf('YOUR-')>=0||CFG.anon.indexOf('YOUR-')>=0){showLogin('App is not configured: fill in config.js first.');return;}
-  sess=JSON.parse(localStorage.getItem('fcd-sess')||'null');
-  if(!sess){showLogin('');return;}
-  $('#app').classList.remove('hide');
-  $('#who').textContent=(sess.profile&&sess.profile.full_name)||sess.user.email;
-  buildHead();setupLists();if(canEdit())addMember();refresh();
-  if(navigator.onLine){try{if(!(await checkAccount(true)))return;await loadSettings();setupLists();$('#who').textContent=(sess.profile&&sess.profile.full_name)||sess.user.email;}catch(e){if(e.auth)needLogin();}}
-  syncAll(false);
+  const meta=pinMeta(),sEnc=localStorage.getItem('fcd-sess2'),sPlain=localStorage.getItem('fcd-sess');
+  if(meta){
+    if(!sEnc){showLogin('');return;}
+    showLock('unlock',async()=>{
+      try{sess=await decJ(JSON.parse(sEnc));}catch(e){localStorage.removeItem('fcd-sess2');showLogin('Please log in again.');return;}
+      startApp(false);
+    });
+    return;
+  }
+  if(sPlain){                                       // tablets that logged in before the PIN feature existed
+    sess=JSON.parse(sPlain);
+    showLock('set',async()=>{await persist();localStorage.removeItem('fcd-sess');startApp(false);});
+    return;
+  }
+  showLogin('');
 }
 window.addEventListener('online',()=>{refresh();syncAll(false);});
 window.addEventListener('offline',refresh);
