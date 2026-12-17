@@ -79,6 +79,7 @@ dialog{border:0;border-radius:12px;padding:18px;width:min(520px,94vw)}
     <button id="tBox">Outbox</button>
     <button id="tRep" class="hide">Reports</button>
     <button id="tAct" class="hide">Activity</button>
+    <button id="tUsr" class="hide">Users</button>
   </div>
 
   <!-- NEW / EDIT -->
@@ -152,6 +153,16 @@ dialog{border:0;border-radius:12px;padding:18px;width:min(520px,94vw)}
       <div class="scroll"><table id="rTable"></table></div>
     </section>
   </div>
+  <!-- USERS (admin) -->
+  <div id="vUsr" class="hide">
+    <section class="card">
+      <h2>Users (admin)</h2>
+      <p style="font-size:13px;margin:0 0 10px">Create and manage enumerator and supervisor accounts. Admin accounts are managed in Supabase.</p>
+      <div class="row"><button id="uAdd">Add user</button><button class="sec" id="uBulk">Add many (paste list)</button><button class="sec" id="uRef">Refresh</button></div>
+      <div class="scroll" style="margin-top:10px"><table id="uTable"></table></div>
+    </section>
+  </div>
+
   <!-- ACTIVITY (admin) -->
   <div id="vAct" class="hide">
     <section class="card">
@@ -184,6 +195,38 @@ dialog{border:0;border-radius:12px;padding:18px;width:min(520px,94vw)}
   <button id="mfaLoginBtn" style="width:100%">Verify</button>
   <button id="mfaLoginCancel" class="sec" style="width:100%;margin-top:8px">Cancel</button>
 </div></div>
+<dialog id="uDlg">
+  <h2 id="uTitle">Add user</h2>
+  <label>Full name<input id="uName"></label>
+  <label style="margin-top:8px">Email or login name<input id="uEmail" autocapitalize="none" autocomplete="off"></label>
+  <label style="margin-top:8px">Role<select id="uRole"><option value="enumerator">Enumerator</option><option value="supervisor">Supervisor</option></select></label>
+  <div style="margin-top:10px;font-size:13px;font-weight:600;color:#444">Barangays <span id="uBrHint" style="font-weight:400"></span></div>
+  <div class="row" style="margin:6px 0"><button type="button" class="sec" id="uAll">Select all</button><button type="button" class="sec" id="uNone">Clear</button></div>
+  <div class="sectors" id="uBr"></div>
+  <p id="uMsg" style="font-size:14px;color:#c0392b"></p>
+  <div class="row"><button id="uSave">Save</button><button class="sec" id="uCancel">Cancel</button></div>
+</dialog>
+<dialog id="bulkDlg">
+  <h2>Add many users</h2>
+  <p style="font-size:13px">One person per line: <b>Full name; email or login name; role; barangays</b><br>Separate barangays with <b>|</b>. Role is enumerator or supervisor. A supervisor with no barangays sees the whole municipality.</p>
+  <textarea id="bulkTxt" rows="8" style="width:100%;font-size:14px" placeholder="Juan Dela Cruz; juan@example.com; enumerator; Apuao|Barangay I&#10;Maria Santos; maria.santos; supervisor;"></textarea>
+  <p id="bulkMsg" style="font-size:14px;color:#c0392b"></p>
+  <div class="row"><button id="bulkGo">Create accounts</button><button class="sec" id="bulkCancel">Cancel</button></div>
+</dialog>
+<dialog id="credDlg" style="width:min(760px,96vw)">
+  <h2>Account details</h2>
+  <p style="font-size:13px;color:#c0392b"><b>Copy these temporary passwords now. They are shown only once.</b> Each person must choose a new password at their first login. Hand them over privately.</p>
+  <div class="scroll"><table id="credTable"></table></div>
+  <div class="row" style="margin-top:10px"><button id="credCopy">Copy all</button><button class="sec" id="credCsv">Download CSV</button><button class="sec" id="credClose">Done</button></div>
+</dialog>
+<dialog id="pwDlg">
+  <h2>Choose a new password</h2>
+  <p style="font-size:14px">You are using a temporary password. Choose your own password (at least 10 characters, with letters and numbers).</p>
+  <label>New password<input id="pw1" type="password" autocomplete="new-password"></label>
+  <label style="margin-top:8px">Confirm password<input id="pw2" type="password" autocomplete="new-password"></label>
+  <p id="pwMsg" style="font-size:14px;color:#c0392b"></p>
+  <button id="pwOk" style="width:100%">Save password</button>
+</dialog>
 <dialog id="mfaDlg">
   <h2>Set up two-step login</h2>
   <p style="font-size:14px">1) Install an authenticator app (Google Authenticator, Microsoft Authenticator or similar). 2) Scan this code, or type the key. 3) Enter the 6-digit code the app shows.</p>
@@ -274,7 +317,7 @@ async function api(path,opts={},retry=true){
   return r;
 }
 async function loadProfile(){
-  const r=await api(`/rest/v1/profiles?id=eq.${sess.user.id}&select=role,barangays,full_name,active`);
+  const r=await api(`/rest/v1/profiles?id=eq.${sess.user.id}&select=role,barangays,full_name,active,must_change_pw`);
   if(r.ok){const a=await r.json();if(a[0]){sess.profile=a[0];persist();}}
 }
 let lastCheck=0;
@@ -635,6 +678,141 @@ $('#rProg').onclick=async()=>{
   }catch(e){toast(e.message);}
 };
 
+/* ===================== Users (admin) ===================== */
+let userList=[],editingUser=null,credRows=[];
+async function loadUsers(){
+  if(!navigator.onLine){toast('The Users tab needs internet');return;}
+  try{
+    const r=await api('/rest/v1/profiles?select=id,full_name,email,role,barangays,active,must_change_pw&order=full_name');
+    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).message||'Could not load users');
+    userList=await r.json();renderUsers();
+  }catch(e){toast(e.message);}
+}
+function renderUsers(){
+  const t=$('#uTable');t.innerHTML='<tr><th>Name</th><th>Login</th><th>Role</th><th>Barangays</th><th>Status</th><th></th></tr>';
+  userList.forEach(u=>{
+    const tr=document.createElement('tr');
+    const brg=u.role==='admin'?'all':((u.barangays&&u.barangays.length)?u.barangays.join(', '):(u.role==='supervisor'?'all':'none'));
+    tr.innerHTML=`<td>${esc(u.full_name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td style="white-space:normal;min-width:160px;max-width:260px">${esc(brg)}</td><td>${u.active?'<span class="tag ok">Active</span>':'<span class="tag osy">Disabled</span>'}${u.must_change_pw?' <span class="tag pen">Password change pending</span>':''}</td>`;
+    const td=document.createElement('td');td.style.whiteSpace='normal';
+    if(u.role!=='admin'){
+      const mk=(label,cls,fn)=>{const b=document.createElement('button');b.textContent=label;b.className=cls;b.style.margin='2px';b.style.minHeight='36px';b.onclick=fn;td.appendChild(b);};
+      mk('Edit','sec',()=>openUserDlg(u));
+      mk(u.active?'Disable':'Enable',u.active?'danger':'sec',()=>setActive(u,!u.active));
+      mk('Reset password','sec',()=>resetPw(u));
+    }else td.textContent='(manage in Supabase)';
+    tr.appendChild(td);t.appendChild(tr);
+  });
+}
+function uHint(){$('#uBrHint').textContent=$('#uRole').value==='supervisor'?'(leave empty = whole municipality)':'(choose at least one)';}
+function openUserDlg(u){
+  editingUser=u||null;
+  $('#uTitle').textContent=u?'Edit user':'Add user';
+  $('#uName').value=u?u.full_name:'';$('#uEmail').value=u?u.email:'';$('#uEmail').disabled=!!u;
+  $('#uRole').value=u?u.role:'enumerator';
+  $('#uBr').innerHTML=L.brgy.map((b,i)=>`<label class="chk"><input type="checkbox" data-b="${i}" ${u&&(u.barangays||[]).includes(b)?'checked':''}> ${esc(b)}</label>`).join('');
+  $('#uMsg').textContent='';uHint();$('#uDlg').showModal();
+}
+const uBrgys=()=>[...document.querySelectorAll('#uBr [data-b]')].filter(c=>c.checked).map(c=>L.brgy[+c.dataset.b]);
+$('#uRole').onchange=uHint;
+$('#uAll').onclick=()=>document.querySelectorAll('#uBr [data-b]').forEach(c=>c.checked=true);
+$('#uNone').onclick=()=>document.querySelectorAll('#uBr [data-b]').forEach(c=>c.checked=false);
+$('#uAdd').onclick=()=>openUserDlg(null);$('#uRef').onclick=loadUsers;$('#uCancel').onclick=()=>$('#uDlg').close();
+async function callUsersFn(payload){
+  const r=await api('/functions/v1/admin-users',{method:'POST',body:JSON.stringify(payload)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||j.message||('Error '+r.status));
+  return j.results||[];
+}
+$('#uSave').onclick=async()=>{
+  const name=$('#uName').value.trim(),email=$('#uEmail').value.trim(),role=$('#uRole').value,brg=uBrgys(),m=$('#uMsg');
+  if(name.length<2){m.textContent='Enter the full name.';return;}
+  if(!editingUser&&!email){m.textContent='Enter an email or a login name.';return;}
+  if(role==='enumerator'&&!brg.length){m.textContent='Choose at least one barangay for an enumerator.';return;}
+  $('#uSave').disabled=true;m.textContent='Saving...';
+  try{
+    if(editingUser){
+      const r=await api('/rest/v1/profiles?id=eq.'+editingUser.id,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({full_name:name,role,barangays:brg})});
+      if(!r.ok)throw new Error((await r.json().catch(()=>({}))).message||'Could not save');
+      $('#uDlg').close();toast('User updated');loadUsers();
+    }else{
+      const res=await callUsersFn({action:'create',users:[{full_name:name,email,role,barangays:brg}]});
+      $('#uDlg').close();showCreds(res);loadUsers();
+    }
+  }catch(e){m.textContent=e instanceof TypeError?'No internet.':e.message;}
+  $('#uSave').disabled=false;
+};
+$('#uBulk').onclick=()=>{$('#bulkTxt').value='';$('#bulkMsg').textContent='';$('#bulkDlg').showModal();};
+$('#bulkCancel').onclick=()=>$('#bulkDlg').close();
+$('#bulkGo').onclick=async()=>{
+  const lines=$('#bulkTxt').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),users=[],errs=[],m=$('#bulkMsg');
+  lines.forEach((ln,i)=>{
+    const p=ln.split(/[;\t]/).map(x=>x.trim());
+    if(p.length<3){errs.push(`Line ${i+1}: needs  name; email; role; barangays`);return;}
+    const brg=(p[3]||'').split('|').map(x=>x.trim()).filter(Boolean);
+    const fixed=brg.map(b=>L.brgy.find(x=>x.toLowerCase()===b.toLowerCase()));
+    if(fixed.includes(undefined)){errs.push(`Line ${i+1}: unknown barangay "${brg[fixed.indexOf(undefined)]}"`);return;}
+    users.push({full_name:p[0],email:p[1],role:p[2].toLowerCase(),barangays:fixed});
+  });
+  if(errs.length){m.innerHTML=errs.map(esc).join('<br>');return;}
+  if(!users.length){m.textContent='Paste at least one line.';return;}
+  if(users.length>50){m.textContent='Create at most 50 accounts at a time.';return;}
+  if(!confirm('Create '+users.length+' account(s)?'))return;
+  $('#bulkGo').disabled=true;m.textContent='Creating...';
+  try{const res=await callUsersFn({action:'create',users});$('#bulkDlg').close();showCreds(res);loadUsers();}
+  catch(e){m.textContent=e instanceof TypeError?'No internet.':e.message;}
+  $('#bulkGo').disabled=false;
+};
+function showCreds(res){
+  credRows=res;
+  $('#credTable').innerHTML='<tr><th>Name</th><th>Login (email)</th><th>Role</th><th>Temporary password</th><th>Result</th></tr>'+res.map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.email||'')}</td><td>${esc(x.role||'')}</td><td><code>${x.ok?esc(x.password):''}</code></td><td style="white-space:normal">${x.ok?'<span class="tag ok">OK</span>':'<span class="tag osy">Failed</span> '+esc(x.error)}</td></tr>`).join('');
+  $('#credDlg').showModal();
+}
+$('#credDlg').addEventListener('cancel',e=>e.preventDefault());        // only the Done button closes it
+$('#credCopy').onclick=async()=>{
+  const t=credRows.filter(x=>x.ok).map(x=>`${x.full_name}\t${x.email}\t${x.password}`).join('\n');
+  try{await navigator.clipboard.writeText(t);toast('Copied');}catch(e){toast('Could not copy - use Download CSV');}
+};
+$('#credCsv').onclick=()=>{
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const csv='full_name,login,role,temporary_password,result\n'+credRows.map(x=>[x.full_name,x.email,x.role,x.ok?x.password:'',x.ok?'OK':x.error].map(q).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='new-accounts-'+today+'.csv';a.click();
+};
+$('#credClose').onclick=()=>{
+  if(credRows.some(x=>x.ok)&&!confirm('Have you copied or saved the temporary passwords? They cannot be shown again.'))return;
+  credRows=[];$('#credTable').innerHTML='';$('#credDlg').close();
+};
+async function setActive(u,active){
+  if(!confirm(active?`Enable ${u.full_name}?`:`Disable ${u.full_name}? They lose access immediately, and their tablet erases downloaded data the next time it goes online.`))return;
+  try{
+    const r=await api('/rest/v1/profiles?id=eq.'+u.id,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({active})});
+    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).message||'Could not change the account');
+    toast(active?'Account enabled':'Account disabled');loadUsers();
+  }catch(e){toast(e.message);}
+}
+async function resetPw(u){
+  if(!confirm(`Reset the password of ${u.full_name}? A new temporary password will be shown once.`))return;
+  try{showCreds(await callUsersFn({action:'reset_password',user_id:u.id}));loadUsers();}catch(e){toast(e.message);}
+}
+/* forced password change for accounts that received a temporary password */
+function openPwDlg(){if($('#pwDlg').hasAttribute('open'))return;$('#pw1').value='';$('#pw2').value='';$('#pwMsg').textContent='';$('#pwDlg').showModal();}
+$('#pwDlg').addEventListener('cancel',e=>e.preventDefault());
+$('#pwOk').onclick=async()=>{
+  const a=$('#pw1').value,b=$('#pw2').value,m=$('#pwMsg');
+  if(a.length<10){m.textContent='Use at least 10 characters.';return;}
+  if(!/[A-Za-z]/.test(a)||!/\d/.test(a)){m.textContent='Use both letters and numbers.';return;}
+  if(a!==b){m.textContent='The two passwords do not match.';return;}
+  $('#pwOk').disabled=true;m.textContent='Saving...';
+  try{
+    const r=await api('/auth/v1/user',{method:'PUT',body:JSON.stringify({password:a})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.msg||j.message||'Could not change the password');
+    await api('/rest/v1/rpc/password_changed',{method:'POST',body:'{}'});
+    if(sess.profile)sess.profile.must_change_pw=false;persist();
+    $('#pwDlg').close();toast('Password changed');
+  }catch(e){m.textContent=e instanceof TypeError?'No internet - connect to change your password.':e.message;}
+  $('#pwOk').disabled=false;
+};
+
 $('#aGo').onclick=async()=>{
   if(!navigator.onLine){toast('The activity log needs internet');return;}
   const q=[],id=$('#aId').value.trim(),act=$('#aAct').value;
@@ -651,10 +829,10 @@ $('#aGo').onclick=async()=>{
 
 /* ===================== Tabs / boot ===================== */
 function tab(n){
-  [['new','tNew','vNew'],['hh','tHH','vHH'],['box','tBox','vBox'],['rep','tRep','vRep'],['act','tAct','vAct']].forEach(([k,t,v])=>{$('#'+t).classList.toggle('act',k===n);$('#'+v).classList.toggle('hide',k!==n);});
-  if(n==='hh')renderHH();if(n==='box')renderBox();
+  [['new','tNew','vNew'],['hh','tHH','vHH'],['box','tBox','vBox'],['rep','tRep','vRep'],['act','tAct','vAct'],['usr','tUsr','vUsr']].forEach(([k,t,v])=>{$('#'+t).classList.toggle('act',k===n);$('#'+v).classList.toggle('hide',k!==n);});
+  if(n==='hh')renderHH();if(n==='box')renderBox();if(n==='usr')loadUsers();
 }
-$('#tNew').onclick=()=>tab('new');$('#tHH').onclick=()=>tab('hh');$('#tBox').onclick=()=>tab('box');$('#tRep').onclick=()=>tab('rep');$('#tAct').onclick=()=>tab('act');
+$('#tNew').onclick=()=>tab('new');$('#tHH').onclick=()=>tab('hh');$('#tBox').onclick=()=>tab('box');$('#tRep').onclick=()=>tab('rep');$('#tAct').onclick=()=>tab('act');$('#tUsr').onclick=()=>tab('usr');
 $('#btnSync').onclick=()=>{if(!navigator.onLine)toast('Still offline - records are safe on this tablet');else syncAll(true);};
 async function refresh(){
   $('#net').textContent=navigator.onLine?'Online':'Offline';$('#net').className='pill'+(navigator.onLine?' on':'');
@@ -665,7 +843,7 @@ function setupLists(){
   const rb=$('#rBrgy');rb.innerHTML='<option>All</option>'+myBrgys().map(b=>`<option>${esc(b)}</option>`).join('');
   $('#rQuick').innerHTML=QUICK.map(q=>`<option>${q}</option>`).join('');
   $('#rSector').innerHTML='<option>All</option>'+SECTORS.map(s=>`<option>${esc(s)}</option>`).join('');
-  $('#tRep').classList.toggle('hide',!canReport());$('#tAct').classList.toggle('hide',!isAdmin());$('#tNew').classList.toggle('hide',!canEdit());
+  $('#tRep').classList.toggle('hide',!canReport());$('#tAct').classList.toggle('hide',!isAdmin());$('#tUsr').classList.toggle('hide',!isAdmin());$('#tNew').classList.toggle('hide',!canEdit());
   if(!canEdit()&&!$('#vNew').classList.contains('hide'))tab('rep');
   const sel=hk('barangay');if(sel){const v=sel.value;sel.innerHTML='<option value=""></option>'+myBrgys().map(b=>`<option>${esc(b)}</option>`).join('');sel.value=v;}
 }
@@ -751,6 +929,7 @@ async function startApp(fresh){
     try{
       if(!(await checkAccount(true)))return;
       await loadSettings();setupLists();
+      if(sess.profile&&sess.profile.must_change_pw)openPwDlg();
       $('#who').textContent=(sess.profile&&sess.profile.full_name)||sess.user.email;
       if(fresh)logEvent('login',{});
       flushEvents();ensureMfa();
